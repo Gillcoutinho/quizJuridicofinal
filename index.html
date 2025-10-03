@@ -1,0 +1,421 @@
+<!doctype html> 
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Quiz Jurídico</title>
+  <style>
+    :root{
+      --bg: #000000;
+      --card: #f2d4ff;
+      --primary: #2563eb;
+      --muted: #272727;
+      --success: #16a34a;
+      --danger: #ef4444;
+      --radius: 12px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, sans-serif;
+      background: #7600a8;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+      color:#111111;
+    }
+    .container{width:100%;max-width:760px}
+    .header{text-align:center;margin-bottom:12px}
+    #gameTitle{margin:0;font-size:1.8rem;font-weight:700; color:#ffffff}
+    .phase-label{color:#ffffff;margin-top:6px;font-size:0.95rem}
+    .score{font-size:.9rem;color:#ffffff;margin-top:4px}
+    .stats{margin-top:10px;font-size:.85rem;color:var(--muted);background:#fff;padding:10px;border-radius:var(--radius);box-shadow:0 2px 6px rgba(0,0,0,0.05)}
+    .stats p{margin:4px 0}
+    .card{
+      background:var(--card);
+      border-radius:var(--radius);
+      padding:24px;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.08);
+      animation:fadeIn .6s ease;
+    }
+    @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    .progress{display:flex;gap:10px;justify-content:center;margin-bottom:16px}
+    .progress .dot{width:16px;height:16px;border-radius:999px;border:2px solid #d1d5db;background:transparent;transition:.3s}
+    .progress .dot.filled{background:var(--primary);border-color:var(--primary)}
+    .question-area{text-align:center;margin-bottom:14px}
+    .question{font-size:1.2rem;margin:0;font-weight:600}
+    .options{display:grid;gap:10px}
+    @media(min-width:540px){.options{grid-template-columns:repeat(2,1fr)}}
+    .option-btn{
+      padding:12px;border-radius:10px;border:2px solid rgba(15,23,42,0.06);
+      background:#fff;cursor:pointer;font-size:1rem;text-align:center;
+      transition:.2s;outline:none;
+    }
+    .option-btn:hover{background:rgba(37,99,235,0.05)}
+    .option-btn.correct{background: rgba(22,163,74,0.15);border-color: var(--success);color:var(--success)}
+    .option-btn.wrong{background: rgba(239,68,68,0.15);border-color: var(--danger);color:var(--danger)}
+    .controls{display:flex;justify-content:center;margin-top:16px}
+    .btn{padding:10px 14px;border-radius:10px;border:none;cursor:pointer;font-weight:600}
+    .btn.primary{background:var(--primary);color:white}
+    .btn.ghost{background:transparent;border:2px solid rgba(15,23,42,0.06)}
+    .modal{
+      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,0.4);z-index:60;
+    }
+    .modal.hidden{display:none}
+    .modal-content{
+      width:92%;max-width:520px;background:var(--card);padding:20px;border-radius:14px;
+      box-shadow:0 20px 60px rgba(2,6,23,0.45);animation:fadeIn .4s ease;
+    }
+    .modal h2{margin:0 0 8px 0;font-size:1.3rem}
+    .modal p{margin:0 0 16px 0;color:var(--muted)}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end}
+
+
+  </style>
+</head>
+<body>
+
+
+
+  <main class="container" id="app">
+    <header class="header">
+      <h1 id="gameTitle">⚖️QUIZ PENSÃO POR MORTE⚖️</h1>
+      <div id="phaseLabel" class="phase-label">Fase 1 de 3</div>
+      <div class="score">Pontos: <span id="score">0</span> | Tempo: <span id="timer" class="timer">--</span></div>
+      <div class="stats" id="statsBox"></div>
+    </header>
+    <section class="card" id="quizCard">
+      <div class="progress" id="progress"></div>
+      <div class="question-area"><p id="questionText" class="question"></p></div>
+      <div id="options" class="options"></div>
+      <div class="controls">
+        <button id="restartBtn" class="btn ghost" type="button">Reiniciar</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h2 id="modalTitle"></h2>
+      <p id="modalMessage"></p>
+      <div class="modal-actions" id="modalActions"></div>
+    </div>
+  </div>
+
+  
+  <!-- 🔹 Sons -->
+  <audio id="audio-errou" src="errou.mp3" preload="auto"></audio>
+  <audio id="audio-orra-meu" src="orra_meu.mp3" preload="auto"></audio>
+  <audio id="audio-ja-final" src="ja_esta_na_final.mp3" preload="auto"></audio>
+  <audio id="audio-campeao" src="campeao.mp3" preload="auto"></audio>
+
+  <script>
+    const senhaReinicio = "quiz123";
+
+    // 🔹 Função genérica para tocar som
+    function playSound(id) {
+      const audio = document.getElementById(id);
+      if(audio){
+        audio.currentTime = 0;
+        audio.play().catch(()=>{});
+      }
+    }
+
+    const messages = {
+      phaseFail: [
+        "Tá precisando estudar mais… mas olha o que você ganhou: um brinde de consolo.",
+        "Quem sabe na próxima! Você ganhou seu prêmio de consolação.",
+        "Quaseee… quase foi! Não foi hoje, campeão(a)!"
+      ],
+      phaseSuccess: [
+        "Opa — alguém prestou atenção! Você desbloqueou a próxima fase.",
+        "Mandou bem — última fase liberada!",
+        "Perfeito! Que show nos acertos — pegue seu SUPER BRINDE e aproveite."
+      ],
+      finalReminder: "Parabéns! Pegue seu SUPER BRINDE e aproveite."
+    };
+
+    /* <-- substitua esse array pelas suas perguntas completas (21 no exemplo original).
+       Ele pode ter qualquer tamanho; o código distribui automaticamente. */
+    const allQuestions = [
+      {text:"A pensão por morte é destinada apenas aos filhos menores de 21 anos do segurado falecido.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"Não é exigida carência para a concessão da pensão por morte.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"O valor da pensão por morte corresponde sempre a 100% do último salário do segurado, independentemente da Reforma da Previdência.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"A união estável não registrada em cartório pode ser reconhecida para fins de pensão por morte.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Companheiros homoafetivos têm direito à pensão por morte reconhecido pelo STF e STJ.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"O cônjuge ou companheiro de 50 anos recebe pensão por morte vitalícia, independentemente do tempo de contribuição do segurado.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"A existência de dependentes em uma classe exclui automaticamente os dependentes das classes seguintes.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Dependentes inválidos ou com deficiência recebem pensão por morte enquanto durar sua condição de incapacidade.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"A Reforma da Previdência (EC nº 103/2019) não alterou a forma de cálculo da pensão por morte.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"O acúmulo de pensões e aposentadorias pode ser limitado, de acordo com a legislação vigente.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"A pensão por morte é paga pelo INSS aos dependentes do segurado falecido, sem necessidade de comprovação do óbito.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"O benefício da pensão por morte tem natureza substitutiva do salário do segurado falecido.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Para a concessão da pensão por morte é exigida carência mínima de 12 contribuições.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"A condição de dependente é requisito essencial para o recebimento da pensão por morte.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Os dependentes estão organizados em classes, e a existência de dependentes de uma classe exclui os das classes subsequentes.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Os filhos maiores de 21 anos podem receber pensão por morte independentemente de serem inválidos ou não.",options:["Verdadeiro","Falso"],correctIndex:1},
+      {text:"A Reforma da Previdência (EC nº 103/2019) estabeleceu que a duração da pensão por morte varia conforme a idade do cônjuge ou companheiro sobrevivente. O cônjuge ou companheiro com 45 anos ou mais, no momento do óbito, tem direito à pensão vitalícia.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Se o segurado não tiver ao menos 18 contribuições ou a união estável durar menos de 2 anos, o benefício será concedido por 4 meses.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Após a Reforma da Previdência, a pensão por morte passou a corresponder a 50% do valor da média das contribuições do segurado, acrescida de 10% por dependente, até o limite de 100%.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"A jurisprudência reconhece o direito dos companheiros homoafetivos à pensão por morte em igualdade de condições com os casais heteroafetivos.",options:["Verdadeiro","Falso"],correctIndex:0},
+      {text:"Atualmente, não é permitido o acúmulo de pensão por morte com aposentadoria em nenhuma hipótese.",options:["Verdadeiro","Falso"],correctIndex:1}
+    ];
+
+    const statsKey = "quizStats";
+    let stats = JSON.parse(localStorage.getItem(statsKey)) || {
+      plays: 0,
+      phases: {1:{played:0,correct:0},2:{played:0,correct:0},3:{played:0,correct:0}}
+    };
+
+    let phases, currentPhase=0,currentQuestion=0,phaseCorrect=0,score=0,isLocked=false,timerInterval,timeLeft=120;
+    const phaseLabel=document.getElementById("phaseLabel");
+    const questionText=document.getElementById("questionText");
+    const optionsBox=document.getElementById("options");
+    const progressBox=document.getElementById("progress");
+    const scoreBox=document.getElementById("score");
+    const timerBox=document.getElementById("timer");
+    const modal=document.getElementById("modal");
+    const modalTitle=document.getElementById("modalTitle");
+    const modalMessage=document.getElementById("modalMessage");
+    const modalActions=document.getElementById("modalActions");
+    const restartBtn=document.getElementById("restartBtn");
+    const statsBox=document.getElementById("statsBox");
+
+    function shuffle(arr){return arr.sort(()=>Math.random()-0.5);}
+
+    // Distribui as perguntas entre 3 fases de forma robusta (lida com qualquer tamanho de allQuestions)
+    function clonePhases(){
+      const shuffled = shuffle([...allQuestions]);
+      const base = Math.floor(shuffled.length / 3);
+      const remainder = shuffled.length % 3;
+      const phasesArr = [];
+      let index = 0;
+      for(let i=0;i<3;i++){
+        const size = base + (i < remainder ? 1 : 0);
+        phasesArr.push({title:`Fase ${i+1}`, questions: shuffled.slice(index, index + size)});
+        index += size;
+      }
+      return phasesArr;
+    }
+
+    function saveStats(){localStorage.setItem(statsKey,JSON.stringify(stats));}
+    function updateStatsUI(){
+      statsBox.innerHTML=`
+        <p>🎮 Jogadas: ${stats.plays}</p>
+        <p>📊 Fase 1: ${getPercent(stats.phases[1])}</p>
+        <p>📊 Fase 2: ${getPercent(stats.phases[2])}</p>
+        <p>📊 Fase 3: ${getPercent(stats.phases[3])}</p>
+      `;
+    }
+    function getPercent(obj){if(obj.played===0) return "0%";return ((obj.correct/(obj.played*3))*100).toFixed(1)+"%";}
+
+    function init(){
+      phases = clonePhases();
+      currentPhase = 0;
+      currentQuestion = 0;
+      phaseCorrect = 0;
+      score = 0;
+      stats.plays++;
+      saveStats();
+      renderPhaseLabel();
+      updateStatsUI();
+      renderProgress();
+      loadQuestion();
+    }
+
+    function renderPhaseLabel(){ phaseLabel.textContent=`${phases[currentPhase].title} — Fase ${currentPhase+1} de ${phases.length}`; }
+
+    function renderProgress(){
+      progressBox.innerHTML = "";
+      const total = (phases[currentPhase] && phases[currentPhase].questions) ? phases[currentPhase].questions.length : 0;
+      for(let i=0;i<total;i++){
+        const dot = document.createElement("div");
+        dot.className = "dot" + (i < phaseCorrect ? " filled" : "");
+        progressBox.appendChild(dot);
+      }
+    }
+
+        // Distribui exatamente 3 questões por fase
+    function clonePhases() {
+      const shuffled = shuffle([...allQuestions]);
+      const phasesArr = [];
+      let index = 0;
+      for (let i = 0; i < 3; i++) {
+        phasesArr.push({
+          title: `Fase ${i + 1}`,
+          questions: shuffled.slice(index, index + 3) // 🔹 sempre 3 perguntas
+        });
+        index += 3;
+      }
+      return phasesArr;
+    }
+    function loadQuestion(){
+      clearInterval(timerInterval);
+      timeLeft = 120;
+      updateTimer();
+
+      // se a fase atual não tiver perguntas, pula para a próxima fase disponível
+      if(!phases[currentPhase] || !phases[currentPhase].questions || phases[currentPhase].questions.length === 0){
+        nextPhase();
+        return;
+      }
+
+      // Segurança: se currentQuestion está além do disponível, pula para próxima fase
+      if(currentQuestion >= phases[currentPhase].questions.length){
+        nextPhase();
+        return;
+      }
+
+      timerInterval = setInterval(()=>{
+        timeLeft--;
+        updateTimer();
+        if(timeLeft <= 0){
+          clearInterval(timerInterval);
+          failPhase();
+        }
+      },1000);
+
+      const q = phases[currentPhase].questions[currentQuestion];
+      if(!q){
+        // fallback seguro
+        nextPhase();
+        return;
+      }
+      questionText.textContent = q.text;
+      optionsBox.innerHTML = "";
+      q.options.forEach((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = opt;
+        btn.onclick = () => handleAnswer(idx, btn);
+        optionsBox.appendChild(btn);
+      });
+      renderProgress();
+    }
+
+    function handleAnswer(idx,btn){
+      if(isLocked) return;
+      isLocked = true;
+      clearInterval(timerInterval);
+      const q = phases[currentPhase].questions[currentQuestion];
+
+      if(idx === q.correctIndex){
+        btn.classList.add("correct");
+        phaseCorrect++;
+        score += 10;
+        updateScore();
+
+        setTimeout(()=>{
+          currentQuestion++;
+
+          const totalThisPhase = phases[currentPhase].questions.length;
+          if(currentQuestion >= totalThisPhase){
+            // fase completa
+            stats.phases[currentPhase+1].played++;
+            stats.phases[currentPhase+1].correct += phaseCorrect;
+            saveStats();
+            updateStatsUI();
+
+            if(currentPhase === 0){
+              playSound("audio-orra-meu");
+              openModal("Fase completa!", messages.phaseSuccess[currentPhase], [{text:"Continuar", className:"btn primary", action:()=>{closeModal();nextPhase();}}]);
+            } else if(currentPhase === 1){
+              playSound("audio-ja-final");
+              openModal("Fase completa!", messages.phaseSuccess[currentPhase], [{text:"Continuar", className:"btn primary", action:()=>{closeModal();nextPhase();}}]);
+            } else {
+              playSound("audio-campeao");
+              openModal("Você venceu!", messages.phaseSuccess[currentPhase], [{text:"Pegar prêmio", className:"btn primary", action:()=>{closeModal();showFinal();}}]);
+            }
+
+          } else {
+            // próxima pergunta da mesma fase
+            isLocked = false;
+            renderProgress();
+            loadQuestion();
+          }
+        }, 800);
+
+      } else {
+        btn.classList.add("wrong");
+        playSound("audio-errou");
+        failPhase();
+      }
+    }
+
+    function failPhase(){
+      stats.phases[currentPhase+1].played++;
+      stats.phases[currentPhase+1].correct += phaseCorrect;
+      saveStats();
+      updateStatsUI();
+      openModal("Fim de jogo", messages.phaseFail[currentPhase], [{text:"Reiniciar", className:"btn primary", action:()=>{closeModal();pedirSenhaReinicio();}}]);
+    }
+
+    function pedirSenhaReinicio(){
+      const tentativa = prompt("Digite a senha para reiniciar:");
+      if(tentativa === senhaReinicio){
+        init();
+      } else {
+        alert("Senha incorreta! Não é possível reiniciar.");
+      }
+    }
+
+    function nextPhase(){
+      // avança para a próxima fase não-vazia; se não houver, finaliza
+      currentPhase++;
+      while(currentPhase < phases.length && (!phases[currentPhase] || phases[currentPhase].questions.length === 0)){
+        currentPhase++;
+      }
+      if(currentPhase >= phases.length){
+        showFinal();
+        return;
+      }
+      currentQuestion = 0;
+      phaseCorrect = 0;
+      isLocked = false;
+      renderPhaseLabel();
+      renderProgress();
+      loadQuestion();
+    }
+
+    function showFinal(){
+      openModal("SUPER PRÊMIO!", messages.finalReminder + ` Sua pontuação final: ${score} pontos 🎉`, [
+        {text:"Reiniciar", className:"btn ghost", action:()=>{closeModal();pedirSenhaReinicio();}},
+        {text:"Fechar", className:"btn primary", action: closeModal}
+      ]);
+    }
+
+    function openModal(title,msg,actions){
+      modalTitle.textContent = title;
+      modalMessage.textContent = msg;
+      modalActions.innerHTML = "";
+      actions.forEach(a => {
+        const b = document.createElement("button");
+        b.textContent = a.text;
+        b.className = a.className;
+        b.onclick = a.action;
+        modalActions.appendChild(b);
+      });
+      modal.classList.remove("hidden");
+    }
+
+    function closeModal(){ modal.classList.add("hidden"); isLocked = false; }
+    function updateScore(){ scoreBox.textContent = score; }
+    function updateTimer(){ timerBox.textContent = timeLeft + "s"; }
+
+    restartBtn.onclick = ()=> {
+      openModal("Reiniciar jogo?","Deseja começar de novo?",[
+        {text:"Cancelar", className:"btn ghost", action: closeModal},
+        {text:"Sim", className:"btn primary", action: ()=>{ closeModal(); pedirSenhaReinicio(); }}
+      ]);
+    };
+
+    // start
+    updateStatsUI();
+    init();
+
+  </script>
+</body>
+</html>
